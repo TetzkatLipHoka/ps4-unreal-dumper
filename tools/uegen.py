@@ -389,7 +389,8 @@ def find_process_event(e):
                      # load first, then test the register (PPSA16064, Angelscript UE5 fork: test eax, 0x410)
                      # ... or bit-test FUNC_Native (bit 10): `mov esi, [rsi+Flags]; bt esi, 10` (PPSA28000)
                      rb"|[\x40-\x4F]?\x8B" + rb"(?:[\x80-\xBF]\x24|[\x80-\xBF])" + d32
-                     + rb".{0,12}?(?:\xA9[\x00-\xFF]\x04\x00\x00|[\x40-\x4F]?\x0F\xBA[\xE0-\xE7]\x0A)"
+                     # test eax, imm (A9) or another register (F7 /0: Days Gone Remastered `test edx, 0x400`)
+                     + rb".{0,12}?(?:(?:\xA9|[\x40-\x4F]?\xF7[\xC0-\xC7])[\x00-\xFF]\x04\x00\x00|[\x40-\x4F]?\x0F\xBA[\xE0-\xE7]\x0A)"
                      rb"|(?:\x41)?\x0F\xBA" + rb"(?:[\xA0-\xA7]|\xA4\x24)" + d32 + rb"\x0A", re.S)
     uobj = e.find("Object", CF["Class"]) or e.find("object", CF["Class"])
     vt = e.u64(e.ptr(uobj + e.O["UClass_ClassDefaultObject"])) if uobj else 0

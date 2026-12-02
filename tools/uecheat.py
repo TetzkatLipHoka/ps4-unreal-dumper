@@ -776,7 +776,8 @@ def compile_call(e, k, target, world, pawn, world_cls, pawn_cls, cells):
         tcls = load(head, fname)
         code = saved
         del cells[n0:]
-    fn = func_in(e, tcls, fname) if tcls else None
+    # after a weak: / +0x hop the class is unknown: the function by name (at runtime it is looked up in the object's real class)
+    fn = func_in(e, tcls, fname) if tcls else next((o for o in e.by_name.get(fname.lower(), ()) if e.isa(o, CF["Function"])), None)
     fn or sys.exit(f"call:{target}: {e.name(tcls) if tcls else head} has no function {fname}")
     params = [(p, e.val(p + O["Property_PropertyFlags"], "<Q") or 0) for p in e.properties(fn)]
     inputs = [p for p, fl in params if not fl & 0x400 and (not fl & 0x100 or fl & 0x8000002)]   # not Return; Out only when Ref/Const
@@ -1033,7 +1034,7 @@ def main(dump, out, *specs):
     text = "\n".join(world_blocks + pawn_blocks)
     if "call ucname" in text or "call ucobj" in text:            # shared name / object lookups of call: and {Name} hops
         import ueitems_tlh
-        rout = ["jmp ucskip"] + ueitems_tlh.name_routine("ucname", e) + ueitems_tlh.object_routine("ucobj", meta, e) * ("call ucobj" in text) + ["ucskip:"]
+        rout = ["jmp ucskip"] + ueitems_tlh.name_routine("ucname", e) + (ueitems_tlh.object_routine("ucobj", meta, e) if "call ucobj" in text else []) + ["ucskip:"]
         world_blocks.append("\n".join(rout))
         syms += ueitems_tlh.gnames_symbol(rout, meta)
     syms = [f"RegisterSymbol( GWorld, ModuleBase+{meta['gworld']:#x} )"] + ([f"RegisterSymbol( GObjects, ModuleBase+{meta['gobjects']:#x} )"] if "[GObjects]" in str(world_blocks + pawn_blocks) else []) + list(dict.fromkeys(syms))

@@ -105,8 +105,9 @@ class NamePool:
 def find_none_entries(d):
     """VAs of FNameEntry 0 ('None', Index 0) candidates for the pre-4.23 / UE3 name tables. Every candidate costs a
     whole-dump pointer search (6.6 s on a 5.4 GB dump), so first try the tight form with entry 1 ('ByteProperty')
-    allocated right behind it (measured: 1 hit on Days Gone vs 495 loose hits), then fall back to the loose one."""
-    for pat in (rb"\x00\x00\x00\x00.{4}.{8}None\x00.{0,40}?ByteProperty\x00", rb"\x00\x00\x00\x00.{4}.{8}None\x00"):
+    allocated right behind it (measured: 1 hit on Days Gone vs 495 loose hits), then fall back to the loose one.
+    The string sits at +0x10, or at +0x12 behind a 16-bit field (Days Gone Remastered PPSA28180)."""
+    for pat in (rb"\x00\x00\x00\x00.{4}.{8}(?:\x00\x00)?None\x00.{0,40}?ByteProperty\x00", rb"\x00\x00\x00\x00.{4}.{8}(?:\x00\x00)?None\x00"):
         yield from d.find_all(pat)
 
 
@@ -152,14 +153,15 @@ class NameArray:
             while p != -1:
                 chunk0 = d.va(p)
                 e1 = d.u64(chunk0 + 8)
-                if d.is_ptr(e1) and (d.read(e1 + 0x10, 12) or b"") == b"ByteProperty":
+                str_off = next((o for o in (0x10, 0x12) if d.is_ptr(e1) and (d.read(e1 + o, 12) or b"") == b"ByteProperty"), None)
+                if str_off:
                     k2 = struct.pack("<Q", chunk0)
                     q = d.mm.find(k2)
                     while q != -1:
                         arr = d.va(q)
                         num, nc = d.i32(arr + 0x400), d.i32(arr + 0x404)
                         if nc and 0 < nc <= 128 and num and (nc - 1) * NameArray.PER_CHUNK < num <= nc * NameArray.PER_CHUNK                                 and all(d.is_ptr(d.u64(arr + 8 * i)) for i in range(nc)) and d.u64(arr + 8 * nc) == 0:
-                            return NameArray(d, arr, 0x10)
+                            return NameArray(d, arr, str_off)
                         q = d.mm.find(k2, q + 1)
                 p = d.mm.find(key, p + 1)
 
